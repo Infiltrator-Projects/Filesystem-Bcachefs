@@ -69,3 +69,7 @@ Use the pinned source at https://github.com/torvalds/linux/tree/v6.12/fs/bcachef
 Early design reference: Kent Overstreet's 2018 public on-disk data structures patch, https://lkml.iu.edu/1805.1/01005.html . It does not supersede the pinned revision's encoding or feature rules.
 
 Retained source: https://github.com/Infiltrator-Projects/Filesystems/blob/101026021d9088d80b7f0f472d9061f0e2c688a3/native/filesystems/bcachefs/linux/bcachefs_format.h (blob 5004f6ba99).
+
+### Journal bucket validation
+
+The Common V2 reader accepts both individual bucket numbers and start/count ranges in either order. It validates bounds against the selected member, then checks for overlaps. Unordered records are heap-sorted in the checksum-verified scratch copy. Already ordered records take linear time. Cancellation stops validation and leaves the backing medium unchanged.

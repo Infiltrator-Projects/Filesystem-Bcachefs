@@ -56,6 +56,36 @@ static void with_journal(int bad){
   put32(p+124,13);put32(p,crc32c(0xffffffffu,p+16,840)^0xffffffffu);
  }
 }
+/* The native field length, member geometry and checksum admit more than
+ * 65,536 journal records. Reverse them so both encodings exercise the
+ * unordered path. A duplicate can be at opposite ends on disk. */
+static void large_journal(unsigned type, int duplicate)
+{
+    const unsigned records=65537u, stride=type==0 ? 8u : 16u;
+    uint8_t *layout=image+3584;
+    layout[17]=12;
+    put64(layout+32,8192);
+    for (unsigned copy=0;copy<2;++copy) {
+        unsigned sector=copy?8192:8;
+        uint8_t *p=image+sector*512u;
+        if(copy) memcpy(p,image+4096,816);
+        memcpy(p+240,layout,512);
+        put64(p+104,sector);put16(p+120,4);
+        put64(p+776,SIZE/2048u);put16(p+786,4);
+        uint8_t *field=p+816;
+        uint32_t bytes=8u+records*stride;
+        put32(field,bytes/8u);put32(field+4,type);
+        for (unsigned i=0;i<records;++i) {
+            uint64_t bucket=4096u+records-i;
+            if(duplicate && i==records-1) bucket=4096u+records;
+            put64(field+8u+(size_t)i*stride,bucket);
+            if(type)put64(field+16u+(size_t)i*stride,1);
+        }
+        put32(p+124,8+bytes/8u);
+        put32(p,crc32c(UINT32_MAX,p+16,800+bytes)^UINT32_MAX);
+    }
+}
+static int cancel_probe(void *context){(void)context;return 1;}
 static void with_clean(int bad){
  /* Native root node with a local packed key spanning two words.
   * Key fields: inode (8), offset (48), snapshot (8); version and size
@@ -129,6 +159,16 @@ int main(int argc,char **argv){
   memset(image,0,SIZE);fixture();absent();expect(core,&h,&c,IFS_FS_NOT_FOUND);
   memset(image,0,SIZE);fixture();with_journal(0);expect(core,&h,&c,IFS_FS_OK);
   memset(image,0,SIZE);fixture();with_journal(1);expect(core,&h,&c,IFS_FS_CORRUPT);
+  for (unsigned form=0;form<2;++form) {
+   fixture();large_journal(form?9u:0u,0);
+   uint32_t before=crc32(0,image+4096,816+8+65537u*(form?16u:8u));
+   expect(core,&h,&c,IFS_FS_OK);
+   assert(before==crc32(0,image+4096,816+8+65537u*(form?16u:8u)));
+   h.capabilities|=IFS_FS_HOST_CANCEL;h.cancelled=cancel_probe;
+   expect(core,&h,&c,IFS_FS_BUSY);
+   h.cancelled=NULL;h.capabilities&=~IFS_FS_HOST_CANCEL;
+   large_journal(form?9u:0u,1);expect(core,&h,&c,IFS_FS_CORRUPT);
+  }
   memset(image,0,SIZE);fixture();with_clean(0);expect(core,&h,&c,IFS_FS_OK);
   memset(image,0,SIZE);fixture();with_clean(1);expect(core,&h,&c,IFS_FS_CORRUPT);
   memset(image,0,SIZE);fixture();with_v2_root(0);expect(core,&h,&c,IFS_FS_OK);

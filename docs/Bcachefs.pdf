@@ -1,4 +1,5 @@
 %PDF-1.4
+%‚„œ”
 1 0 obj
 << /Type /Catalog /Pages 2 0 R >>
 endobj
@@ -344,7 +345,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 35 0 R >>
 endobj
 35 0 obj
-<< /Length 1707 >>
+<< /Length 2388 >>
 stream
 0.06 0.15 0.23 rg 0 768 595 74 re f
 1 1 1 rg BT /F2 10 Tf 43 811 Td (INFILTRATOR / FILESYSTEM ENGINEERING) Tj ET
@@ -361,6 +362,12 @@ BT /F2 22 Tf 43 784 Td (Bcachefs - technical reference) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 594 Td (consistency validation. Checksummed metadata and flush ordering are separate) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 580 Td (requirements. No arbitrary repair or transaction replay should be performed on the) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 566 Td (source image.) Tj ET
+0.08 0.14 0.20 rg BT /F2 13 Tf 43 534 Td (Journal bucket validation) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 511 Td (The Common V2 reader accepts both individual bucket numbers and start/count) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 497 Td (ranges in either order. It validates bounds against the selected member, then) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 483 Td (checks for overlaps. Unordered records are heap-sorted in the checksum-verified) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 469 Td (scratch copy. Already ordered records take linear time. Cancellation stops) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 455 Td (validation and leaves the backing medium unchanged.) Tj ET
 0.2 0.3 0.4 rg BT /F1 9 Tf 43 32 Td (Historical development and engineering reference | 15) Tj ET
 endstream
 endobj
@@ -425,47 +432,47 @@ endobj
 xref
 0 40
 0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000227 00000 n 
-0000000297 00000 n 
-0000000372 00000 n 
-0000000440 00000 n 
-0000000586 00000 n 
-0000002312 00000 n 
-0000002458 00000 n 
-0000004104 00000 n 
-0000004252 00000 n 
-0000005711 00000 n 
-0000005859 00000 n 
-0000007533 00000 n 
-0000007681 00000 n 
-0000009211 00000 n 
-0000009359 00000 n 
-0000011284 00000 n 
-0000011432 00000 n 
-0000013071 00000 n 
-0000013219 00000 n 
-0000014764 00000 n 
-0000014912 00000 n 
-0000016449 00000 n 
-0000016597 00000 n 
-0000018169 00000 n 
-0000018317 00000 n 
-0000020113 00000 n 
-0000020261 00000 n 
-0000022025 00000 n 
-0000022173 00000 n 
-0000023687 00000 n 
-0000023835 00000 n 
-0000025498 00000 n 
-0000025646 00000 n 
-0000027405 00000 n 
-0000027553 00000 n 
-0000029301 00000 n 
-0000029449 00000 n 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000233 00000 n 
+0000000303 00000 n 
+0000000378 00000 n 
+0000000446 00000 n 
+0000000592 00000 n 
+0000002318 00000 n 
+0000002464 00000 n 
+0000004110 00000 n 
+0000004258 00000 n 
+0000005717 00000 n 
+0000005865 00000 n 
+0000007539 00000 n 
+0000007687 00000 n 
+0000009217 00000 n 
+0000009365 00000 n 
+0000011290 00000 n 
+0000011438 00000 n 
+0000013077 00000 n 
+0000013225 00000 n 
+0000014770 00000 n 
+0000014918 00000 n 
+0000016455 00000 n 
+0000016603 00000 n 
+0000018175 00000 n 
+0000018323 00000 n 
+0000020119 00000 n 
+0000020267 00000 n 
+0000022031 00000 n 
+0000022179 00000 n 
+0000023693 00000 n 
+0000023841 00000 n 
+0000025504 00000 n 
+0000025652 00000 n 
+0000028092 00000 n 
+0000028240 00000 n 
+0000029988 00000 n 
+0000030136 00000 n 
 trailer
 << /Size 40 /Root 1 0 R >>
 startxref
-32203
+32890
 %%EOF

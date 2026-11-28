@@ -62,23 +62,70 @@ static int member(const uint8_t *p,uint64_t sectors,unsigned block)
 /* Journal bucket lists are relative to the selected member, not the
  * backing image's apparent capacity. Decode both published encodings
  * and reject overlap, overflow and reserved-bucket references. */
-static int journal_buckets(const uint8_t *p,uint64_t n,unsigned type,
-                           uint64_t first,uint64_t buckets)
+static void swap_records(uint8_t *a, uint8_t *b, unsigned stride)
 {
-    unsigned stride=type==0u?8u:16u;
-    if(n<8u||(n-8u)%stride)return IFS_FS_CORRUPT;
-    /* Bound quadratic overlap checking on unusually large journals.
-     * This is an explicit unsupported recognition profile, not a pass. */
-    if((n-8u)/stride>65536u)return IFS_FS_UNSUPPORTED;
-    for(uint64_t at=8;at<n;at+=stride){
-        uint64_t a=le64(p+at),count=type==0u?1u:le64(p+at+8);
-        if(a<first||a>=buckets||!count||count>buckets-a)return IFS_FS_CORRUPT;
-        for(uint64_t prior=8;prior<at;prior+=stride){
-            uint64_t b=le64(p+prior),len=type==0u?1u:le64(p+prior+8);
-            if(a<b+len&&b<a+count)return IFS_FS_CORRUPT;
+    for (unsigned i = 0; i < stride; ++i) {
+        uint8_t tmp = a[i]; a[i] = b[i]; b[i] = tmp;
+    }
+}
+
+/* Both field revisions begin with a little-endian bucket number. Keep the
+ * length attached to its start when moving a range. The superblock checksum
+ * has already been verified, and records are sorted only in the host-owned
+ * scratch copy. Stack usage is constant even for the largest field. */
+static void sift_records(uint8_t *records, size_t count, size_t root, unsigned stride)
+{
+    while (root < count / 2) {
+        size_t child = root * 2 + 1;
+        if (child + 1 < count &&
+            le64(records + child * stride) < le64(records + (child + 1) * stride))
+            ++child;
+        if (le64(records + root * stride) >= le64(records + child * stride)) return;
+        swap_records(records + root * stride, records + child * stride, stride);
+        root = child;
+    }
+}
+
+static int journal_buckets(const IfsFsHostRuntimeV2 *host, uint8_t *p,
+                           uint64_t n, unsigned type, uint64_t first, uint64_t buckets)
+{
+    unsigned stride = type == 0 ? 8u : 16u;
+    if (n < 8 || (n - 8) % stride) return IFS_FS_CORRUPT;
+    size_t count = (size_t)((n - 8) / stride);
+    uint8_t *records = p + 8;
+    int ordered = 1;
+    uint64_t prior_start = 0;
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t *record = records + i * stride;
+        uint64_t start = le64(record), length = type == 0 ? 1 : le64(record + 8);
+        if ((i % 1024) == 0 && host->cancelled && host->cancelled(host->context))
+            return IFS_FS_BUSY;
+        if (start < first || start >= buckets || !length || length > buckets - start)
+            return IFS_FS_CORRUPT;
+        if (i && start < prior_start) ordered = 0;
+        prior_start = start;
+    }
+    if (!ordered) {
+        for (size_t i = count / 2; i; --i) {
+            if ((i % 1024) == 0 && host->cancelled && host->cancelled(host->context))
+                return IFS_FS_BUSY;
+            sift_records(records, count, i - 1, stride);
+        }
+        for (size_t end = count; end > 1; --end) {
+            if ((end % 1024) == 0 && host->cancelled && host->cancelled(host->context))
+                return IFS_FS_BUSY;
+            swap_records(records, records + (end - 1) * stride, stride);
+            sift_records(records, end - 1, 0, stride);
         }
     }
-    return 0;
+    uint64_t previous_end = first;
+    for (size_t i = 0; i < count; ++i) {
+        const uint8_t *record = records + i * stride;
+        uint64_t start = le64(record);
+        if (start < previous_end) return IFS_FS_CORRUPT;
+        previous_end = start + (type == 0 ? 1 : le64(record + 8));
+    }
+    return IFS_FS_OK;
 }
 
 /* Native little-endian bkey positions: the on-disk packed integer
@@ -263,7 +310,7 @@ static int copy(const IfsFsHostRuntimeV2 *h,const uint8_t *layout,uint64_t off,I
     rc=read_bytes(h,off*512u,p,(uint32_t)bytes);
     if(rc)goto done;
     if(!equal(fixed,p,FIXED)||le64(p+8)||checksum(ctype,p+16,(uint32_t)bytes-16u)!=le64(p)){rc=IFS_FS_CORRUPT;goto done;}
-    uint32_t seen=0;const uint8_t *m=NULL,*journal=NULL,*clean=NULL;uint64_t journal_n=0,clean_n=0;unsigned journal_type=0;
+    uint32_t seen=0;const uint8_t *m=NULL,*clean=NULL;uint8_t *journal=NULL;uint64_t journal_n=0,clean_n=0;unsigned journal_type=0;
     for(uint64_t at=FIXED;at<bytes;){
         if(bytes-at<8u){rc=IFS_FS_CORRUPT;goto done;}
         uint64_t n=(uint64_t)le32(p+at)*8u;unsigned type=le32(p+at+4);
@@ -287,7 +334,7 @@ static int copy(const IfsFsHostRuntimeV2 *h,const uint8_t *layout,uint64_t off,I
     }
     if(!m){rc=IFS_FS_CORRUPT;goto done;}
     uint64_t buckets=le64(m+16);uint32_t first=le16(m+24),bucket_size=le16(m+26);
-    if(journal){rc=journal_buckets(journal,journal_n,journal_type,first,buckets);if(rc)goto done;}
+    if(journal){rc=journal_buckets(h,journal,journal_n,journal_type,first,buckets);if(rc)goto done;}
     uint64_t flags=le64(p+144);
     if((flags&3u)==3u&&!clean){rc=IFS_FS_CORRUPT;goto done;}
     if(clean){rc=clean_records(h,p+40,clean,clean_n,(flags>>62)&1u,first,buckets,bucket_size,block,(uint32_t)((flags>>12)&65535u));if(rc)goto done;}
@@ -304,6 +351,7 @@ static int identify(const IfsFsHostRuntimeV2 *h,uint32_t *variant)
     Identity best;int have=0,fail=IFS_FS_CORRUPT;
     for(unsigned i=0;i<layout[18];i++){
         Identity now;rc=copy(h,layout,le64(layout+24+i*8u),&now);
+        if(rc==IFS_FS_BUSY)return rc;
         if(rc){if(rc==IFS_FS_IO_ERROR||rc==IFS_FS_NO_MEMORY||rc==IFS_FS_UNSUPPORTED)fail=rc;continue;}
         if(have&&(!equal(best.uuid,now.uuid,16)||!equal(best.user,now.user,16)||!equal(best.member_uuid,now.member_uuid,16)||best.buckets!=now.buckets||best.bucket_size!=now.bucket_size||best.first!=now.first))return IFS_FS_CORRUPT;
         if(!have||now.seq>best.seq){best=now;have=1;}

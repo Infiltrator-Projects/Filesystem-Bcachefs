@@ -255,6 +255,12 @@ BT /F2 22 Tf 43 784 Td (Bcachefs - technical reference) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 594 Td (consistency validation. Checksummed metadata and flush ordering are separate) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 580 Td (requirements. No arbitrary repair or transaction replay should be performed on the) Tj ET
 0.08 0.14 0.20 rg BT /F3 10 Tf 43 566 Td (source image.) Tj ET
+0.08 0.14 0.20 rg BT /F2 13 Tf 43 534 Td (Journal bucket validation) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 511 Td (The Common V2 reader accepts both individual bucket numbers and start/count) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 497 Td (ranges in either order. It validates bounds against the selected member, then) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 483 Td (checks for overlaps. Unordered records are heap-sorted in the checksum-verified) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 469 Td (scratch copy. Already ordered records take linear time. Cancellation stops) Tj ET
+0.08 0.14 0.20 rg BT /F3 10 Tf 43 455 Td (validation and leaves the backing medium unchanged.) Tj ET
 0.2 0.3 0.4 rg BT /F1 9 Tf 43 32 Td (Historical development and engineering reference | 15) Tj ET
 
 %%Page
