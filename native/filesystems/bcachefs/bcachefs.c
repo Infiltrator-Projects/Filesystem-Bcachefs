@@ -348,7 +348,9 @@ static int identify(const IfsFsHostRuntimeV2 *h,uint32_t *variant)
 {
     uint8_t layout[512];int rc=read_bytes(h,3584,layout,512);if(rc)return rc;
     rc=layout_valid(layout,h->volume_bytes/512u);if(rc)return rc;
-    Identity best;int have=0,fail=IFS_FS_CORRUPT;
+    /* Selection starts empty. Initialise padding and all fields before native
+     * link-time optimisation examines the redundant-copy comparison. */
+    Identity best={0};int have=0,fail=IFS_FS_CORRUPT;
     for(unsigned i=0;i<layout[18];i++){
         Identity now;rc=copy(h,layout,le64(layout+24+i*8u),&now);
         if(rc==IFS_FS_BUSY)return rc;
