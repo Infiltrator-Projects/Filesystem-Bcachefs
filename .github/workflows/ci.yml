@@ -8,8 +8,15 @@ permissions:
   contents: read
 jobs:
   recognition:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, linux-native]
     steps:
+      - name: Prepare isolated Ubuntu build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y ca-certificates sudo git curl jq gh unzip zip xz-utils build-essential
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -37,13 +44,25 @@ jobs:
           make clean
           make CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" check
 
+    container:
+      image: ubuntu:24.04
+    defaults:
+      run:
+        shell: bash
   publish:
     needs: recognition
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, linux-native]
     permissions:
       contents: write
     steps:
+      - name: Prepare isolated Ubuntu build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y ca-certificates sudo git curl jq gh unzip zip xz-utils build-essential
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -99,3 +118,8 @@ jobs:
           test ! -e "/$so"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           gh release create "v$version" --target "$GITHUB_SHA" --title "Bcachefs v$version" --notes "Common V2 recognition-only provider. Checksummed member and journal decoding qualified on native and independently formatted media. Namespace and mutation are outstanding." "dist/$deb" "$run"
+    container:
+      image: ubuntu:24.04
+    defaults:
+      run:
+        shell: bash
