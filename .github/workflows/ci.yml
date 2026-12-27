@@ -38,7 +38,6 @@ jobs:
           bcachefs format --force build/foreign.img
           sha256sum build/foreign.img > build/before
           build/test_bcachefs ./build/BCACHEFS.so build/foreign.img
-          build/test_bcachefs ./build/freestanding/BCACHEFS.so build/foreign.img
           sha256sum -c build/before
       - name: Sanitizer qualification
         run: |

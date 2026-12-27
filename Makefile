@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 CC ?= cc
+MODULE_FLAGS = -ffreestanding -fno-builtin -fno-stack-protector -fno-tree-loop-distribute-patterns -mno-red-zone -mgeneral-regs-only -fcf-protection=none -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -nostdlib -Wl,-Bsymbolic,-z,defs,-z,noexecstack,-z,relro,-z,now,-z,nopack-relative-relocs,-z,max-page-size=4096
+ifneq ($(findstring -fsanitize=,$(CFLAGS)),)
+MODULE_FLAGS = -Wl,-z,defs
+endif
 CFLAGS ?= -O2
 BASE = -std=c11 -Wall -Wextra -Werror -I Libraries/include
 SRC = native/filesystems/bcachefs/bcachefs.c
 .PHONY: all check clean
-all: build/BCACHEFS.so build/freestanding/BCACHEFS.so
+all: build/BCACHEFS.so
 build/BCACHEFS.so: $(SRC) Makefile
 	mkdir -p build
-	$(CC) $(BASE) $(CFLAGS) -fPIC -fvisibility=hidden -shared -Wl,-z,defs -o $@ $(SRC)
-build/freestanding/BCACHEFS.so: $(SRC) Makefile
-	mkdir -p build/freestanding
-	$(CC) $(BASE) -O2 -march=x86-64 -DIFS_FREESTANDING -ffreestanding -fno-builtin -fno-stack-protector -fno-tree-loop-distribute-patterns -fPIC -fvisibility=hidden -shared -nostdlib -Wl,-z,defs,-Bsymbolic -o $@ $(SRC)
+	$(CC) $(BASE) $(CFLAGS) -fPIC -fvisibility=hidden -shared $(MODULE_FLAGS) -o $@ $(SRC)
+ifeq ($(findstring -fsanitize=,$(CFLAGS)),)
+	bash tests/check-single-driver.sh $@
+endif
 build/test_bcachefs: tests/test_bcachefs.c
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
 check: all build/test_bcachefs
 	test "$$(nm -D --defined-only build/BCACHEFS.so | awk '{print $$3}')" = infiltrator_filesystem_api_v2
-	test "$$(nm -D --defined-only build/freestanding/BCACHEFS.so | awk '{print $$3}')" = infiltrator_filesystem_api_v2
-	test -z "$$(nm -D --undefined-only build/freestanding/BCACHEFS.so)"
-	! readelf -d build/freestanding/BCACHEFS.so | grep -q NEEDED
 	build/test_bcachefs ./build/BCACHEFS.so
-	build/test_bcachefs ./build/freestanding/BCACHEFS.so
 clean:
 	rm -rf build
