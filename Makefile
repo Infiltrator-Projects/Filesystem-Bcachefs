@@ -26,8 +26,8 @@ build/test_format: tests/test_format.c Makefile
 check: all build/test_bcachefs build/test_format
 	test "$$(nm -D --defined-only build/BCACHEFS.so | awk '{print $$3}')" = infiltrator_filesystem_api_v2
 	build/test_bcachefs ./build/BCACHEFS.so
-	@set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; \
-	for s in 512 4096; do build/test_format ./build/BCACHEFS.so "$d/test-$s.img" $s; done
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	for s in 512 4096; do build/test_format ./build/BCACHEFS.so "$$d/test-$$s.img" $$s; done
 clean:
 	rm -rf build
 
