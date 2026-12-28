@@ -99,3 +99,8 @@ sha256sum -c "$work/before"
 echo "Linux checkpoint layout"
 timeout -k 2 15 python3 tests/audit_native.py "$work/changed.img"
 timeout -k 3 45 bcachefs fsck -n "$work/changed.img"
+sha256sum "$work/changed.img" > "$work/digest"
+for size in 512 4096; do
+    timeout -k 5 60 build/test_offline ./build/BCACHEFS.so "$work/changed.img" "$size" --linux-checkpoint
+done
+sha256sum -c "$work/digest"

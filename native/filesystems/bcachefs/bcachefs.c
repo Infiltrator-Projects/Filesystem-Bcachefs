@@ -155,11 +155,13 @@ static int format_valid(const uint8_t*f){
     }
     return f[0]==(bits+63u)/64u?0:IFS_FS_CORRUPT;
 }
-static int key_position(const uint8_t*f,const uint8_t*k,unsigned words,Position*out){
+static int key_position(const uint8_t*f,const uint8_t*k,unsigned words,Position*out,uint32_t *size){
     unsigned fmt=k[1]&127u;
     if(fmt==1u){
         if(words<5u)return IFS_FS_CORRUPT;
-        *out=position(k+20);return 0;
+        *out=position(k+20);
+        if(size)*size=le32(k+16);
+        return 0;
     }
     if(fmt)return IFS_FS_UNSUPPORTED;
     if(words<f[0])return IFS_FS_CORRUPT;
@@ -173,19 +175,29 @@ static int key_position(const uint8_t*f,const uint8_t*k,unsigned words,Position*
         }
         fields[j]=le64(f+8+j*8u)+n;
     }
-    out->inode=fields[0];out->offset=fields[1];out->snapshot=fields[2];return 0;
+    out->inode=fields[0];out->offset=fields[1];out->snapshot=fields[2];
+    if(size)*size=(uint32_t)fields[3];
+    return 0;
 }
 static int key_set(const uint8_t*f,const uint8_t*p,uint32_t bytes,Position lo,Position hi){
     Position prev=lo;unsigned seen=0;
     for(unsigned at=0;at<bytes;){
         unsigned words=p[at],n=words*8u;
         if(!words||n>bytes-at)return IFS_FS_CORRUPT;
-        Position k;int rc=key_position(f,p+at,words,&k);if(rc)return rc;
+        Position k;int rc=key_position(f,p+at,words,&k,NULL);if(rc)return rc;
         if(compare(k,lo)<0||compare(k,hi)>0||(seen&&compare(k,prev)<=0))return IFS_FS_CORRUPT;
         prev=k;seen=1;at+=n;
     }
     return 0;
 }
+/* A read-only mount can retain the exact validated buffers. Probe never
+ * requests these, and never transfers ownership of memory to its caller. */
+typedef struct {
+    uint8_t *node[21],*header;
+    unsigned bytes[21],header_bytes;
+    uint64_t bucket[21];
+    uint8_t generation[21];
+} NativeIndex;
 /* Check the actual root-node records reachable from a clean-section
  * pointer. This is structural verification, not a recovered tree:
  * overlapping updates across bsets, blacklists and bucket generation
@@ -194,7 +206,7 @@ static int root_node(const IfsFsHostRuntimeV2*h,const uint8_t*uuid,
                      uint64_t sector,unsigned tree,unsigned level,
                      uint32_t node_sectors,uint32_t block_sectors,
                      uint32_t written,uint64_t seq,uint64_t committed,
-                     Position expected_max,const uint8_t*expected_min){
+                     Position expected_max,const uint8_t*expected_min,NativeIndex *index){
     if(!node_sectors||node_sectors>2048u||node_sectors%block_sectors||
        sector%block_sectors||written>node_sectors||
        (written&&written%block_sectors))return IFS_FS_UNSUPPORTED;
@@ -234,6 +246,11 @@ static int root_node(const IfsFsHostRuntimeV2*h,const uint8_t*uuid,
         if(step>bytes-at){rc=IFS_FS_CORRUPT;goto done;}
         at+=step;
     }
+    if(index){
+        if(level||!written||!expected_min){rc=IFS_FS_UNSUPPORTED;goto done;}
+        index->node[tree]=p;index->bytes[tree]=bytes;
+        return IFS_FS_OK;
+    }
     rc=0;
 done:
     h->release(h->context,p);return rc;
@@ -246,7 +263,7 @@ done:
  * root visibility: journal recovery and node checksum validation
  * remain mandatory before mounting or returning any file data. */
 static int clean_records(const IfsFsHostRuntimeV2*h,const uint8_t*uuid,const uint8_t*p,uint64_t n,int big_endian,
-                         uint64_t first,uint64_t buckets,uint32_t bucket_size,uint32_t block_size,uint32_t node_sectors)
+                         uint64_t first,uint64_t buckets,uint32_t bucket_size,uint32_t block_size,uint32_t node_sectors,NativeIndex *index)
 {
     if(n<24u)return IFS_FS_CORRUPT;
     if(big_endian)return IFS_FS_UNSUPPORTED;
@@ -283,16 +300,22 @@ static int clean_records(const IfsFsHostRuntimeV2*h,const uint8_t*uuid,const uin
             if(keytype==18u&&le16(k+58))return IFS_FS_UNSUPPORTED;
             if(keytype==18u&&!le64(k+48))return IFS_FS_CORRUPT;
             if(!node_sectors||node_sectors>bucket_size-sector%bucket_size||written>node_sectors)return IFS_FS_CORRUPT;
-            int rc=root_node(h,uuid,sector,id,level,node_sectors,block_size,written,keytype==18u?le64(k+48):0u,le64(p+16),position(k+20),keytype==18u?k+60:NULL);
+            int rc=root_node(h,uuid,sector,id,level,node_sectors,block_size,written,keytype==18u?le64(k+48):0u,le64(p+16),position(k+20),keytype==18u?k+60:NULL,index);
             if(rc)return rc;
-        }else if(type==3u&&words!=1u)return IFS_FS_CORRUPT;
+            if(index){
+                if(sector%bucket_size)return IFS_FS_UNSUPPORTED;
+                index->bucket[id]=sector/bucket_size;
+                index->generation[id]=(uint8_t)(ptr>>56);
+            }
+        }else if(index&&(type==3u||type==4u))return IFS_FS_UNSUPPORTED;
+        else if(type==3u&&words!=1u)return IFS_FS_CORRUPT;
         else if(type==4u&&(words!=2u||le64(e+8)>le64(e+16)))return IFS_FS_CORRUPT;
         at+=bytes;
     }
     return 0;
 }
 typedef struct {uint8_t uuid[16],user[16],member_uuid[16];uint64_t seq,buckets;uint32_t version,bucket_size,first;} Identity;
-static int copy(const IfsFsHostRuntimeV2 *h,const uint8_t *layout,uint64_t off,Identity *id)
+static int copy(const IfsFsHostRuntimeV2 *h,const uint8_t *layout,uint64_t off,Identity *id,NativeIndex *index)
 {
     uint8_t fixed[FIXED];int rc=read_bytes(h,off*512u,fixed,sizeof(fixed));if(rc)return rc;
     if(!has_magic(fixed+24))return IFS_FS_NOT_FOUND;
@@ -337,10 +360,12 @@ static int copy(const IfsFsHostRuntimeV2 *h,const uint8_t *layout,uint64_t off,I
     if(journal){rc=journal_buckets(h,journal,journal_n,journal_type,first,buckets);if(rc)goto done;}
     uint64_t flags=le64(p+144);
     if((flags&3u)==3u&&!clean){rc=IFS_FS_CORRUPT;goto done;}
-    if(clean){rc=clean_records(h,p+40,clean,clean_n,(flags>>62)&1u,first,buckets,bucket_size,block,(uint32_t)((flags>>12)&65535u));if(rc)goto done;}
+    if(index&&((flags&3u)!=3u||!clean||!journal)){rc=IFS_FS_UNSUPPORTED;goto done;}
+    if(clean){rc=clean_records(h,p+40,clean,clean_n,(flags>>62)&1u,first,buckets,bucket_size,block,(uint32_t)((flags>>12)&65535u),index);if(rc)goto done;}
     for(unsigned i=0;i<16u;i++){id->uuid[i]=p[40+i];id->user[i]=p[56+i];id->member_uuid[i]=m[i];}
     id->buckets=buckets;id->first=first;id->bucket_size=bucket_size;
     id->seq=le64(p+112);id->version=version;rc=IFS_FS_OK;
+    if(index){index->header=p;index->header_bytes=(unsigned)bytes;return rc;}
 done:
     h->release(h->context,p);return rc;
 }
@@ -352,7 +377,7 @@ static int identify(const IfsFsHostRuntimeV2 *h,uint32_t *variant)
      * link-time optimisation examines the redundant-copy comparison. */
     Identity best={0};int have=0,fail=IFS_FS_CORRUPT;
     for(unsigned i=0;i<layout[18];i++){
-        Identity now;rc=copy(h,layout,le64(layout+24+i*8u),&now);
+        Identity now;rc=copy(h,layout,le64(layout+24+i*8u),&now,NULL);
         if(rc==IFS_FS_BUSY)return rc;
         if(rc){if(rc==IFS_FS_IO_ERROR||rc==IFS_FS_NO_MEMORY||rc==IFS_FS_UNSUPPORTED)fail=rc;continue;}
         if(have&&(!equal(best.uuid,now.uuid,16)||!equal(best.user,now.user,16)||!equal(best.member_uuid,now.member_uuid,16)||best.buckets!=now.buckets||best.bucket_size!=now.bucket_size||best.first!=now.first))return IFS_FS_CORRUPT;
@@ -372,6 +397,7 @@ static int probe(const IfsFsHostRuntimeV2 *h,uint32_t *variant){
 #include "trees.h"
 #include "super.h"
 #include "decode.h"
+#include "checkpoint.h"
 #include "sessions.h"
 #include "update.h"
 #include "namespace.h"

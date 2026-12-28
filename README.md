@@ -22,9 +22,13 @@ The standalone Common V2 provider formats and mounts a bounded offline profile. 
 - The module supports create, read, overwrite, truncate, rename, remove, sync, metadata checks, allocation queries, relocation, growth gaps and repair of stale checkpoint copies. Sequential appends can buffer up to 2 MiB until sync, unmount or another operation requires the data.
 - Mount checks the complete single-leaf layout. Recognition of other native single-member media does not authorise writing them. Arbitrary packed multi-set namespaces, multi-level trees, unclean foreign journals and foreign-system writes back to this profile remain unqualified.
 
+## Linux-written checkpoints
+
+The read-only path can follow leaf roots from a clean checkpoint on the 4 KiB, single-member profile. It checks the three superblock copies, merges sorted key sets by position and verifies file data against live allocation generations. It accepts flat regular files with direct pointers, complete logical coverage and unambiguous root directory hashes. It refuses ambiguous histories, ranges that require partial overlay, compressed data and multiple replicas. The offline writer and recovery engine retain their original ownership requirements.
+
 ## Qualification
 
-[Linux and packaged media tests](https://github.com/Infiltrator-Projects/Filesystem-Bcachefs/actions/runs/52219441620) ran at `e2f2edcef4ec10690c460fbc77677e1415c165a8`. The guest booted Ubuntu kernel 6.8.0-163-generic under QEMU and mounted each provider-created image read-only. The guest compared a 16,515,075-byte binary and a second file at both 512- and 4096-byte logical sectors. Host hashes confirmed unchanged images. The independent tools checked empty and populated disks, plus both full Defragmenter images. The inverse direction currently covers recognition of an independently formatted disk.
+[Linux and packaged media tests](https://github.com/Infiltrator-Projects/Filesystem-Bcachefs/actions/runs/52219441620) ran at `e2f2edcef4ec10690c460fbc77677e1415c165a8`. The guest booted Ubuntu kernel 6.8.0-163-generic under QEMU and mounted each provider-created image read-only. The guest compared a 16,515,075-byte binary and a second file at both 512- and 4096-byte logical sectors. Host hashes confirmed unchanged images. The independent tools checked empty and populated disks, plus both full Defragmenter images. The exchange suite also uses a disposable writable copy for a Linux-created file, unmount, native remount and readback by the Common V2 driver on both logical sector sizes.
 
 `make check` runs the provider, format and recovery suites with the pinned Common headers. Four durable barriers, two policies and two sector sizes exercise 16 interruptions. CI repeats the checks under sanitizers and exercises the extracted release package with the production media worker. These tests cover interruption at completed flushes. Torn sectors, physical boot and arbitrary native journal replay remain unverified.
 

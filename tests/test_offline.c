@@ -46,7 +46,8 @@ static int cancelled(void *ctx){(void)ctx;return 0;}
 #define CHECK(x) do {if(!(x)){fprintf(stderr,"Bcachefs format line %d: %s\n",__LINE__,#x);goto done;}}while(0)
 int main(int argc,char **argv)
 {
-    if(argc!=4)return 2;
+    int exchange=argc==5&&!strcmp(argv[4],"--linux-checkpoint");
+    if(argc!=4&&!exchange)return 2;
     void *lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if(!lib){fprintf(stderr,"%s\n",dlerror());return 2;}
     IfsFsModuleApiEntryV2 get=NULL;
@@ -60,10 +61,12 @@ int main(int argc,char **argv)
     if(!core || !vol || !vol->format)return 2;
     Media m={.sector=(uint32_t)strtoul(argv[3],NULL,10),.bytes=128ull*1024u*1024u};
     uint32_t variant=1027;
-    m.fd=open(argv[2],O_CREAT|O_EXCL|O_NOFOLLOW|O_RDWR,0600);
+    m.fd=exchange?open(argv[2],O_NOFOLLOW|O_RDONLY):
+        open(argv[2],O_CREAT|O_EXCL|O_NOFOLLOW|O_RDWR,0600);
     if(m.fd<0)return 2;
     int result=1;
-    CHECK(ftruncate(m.fd,(off_t)m.bytes)==0);
+    if(exchange){CHECK(lseek(m.fd,0,SEEK_END)==(off_t)m.bytes);}
+    else CHECK(ftruncate(m.fd,(off_t)m.bytes)==0);
     IfsFsHostRuntimeV2 h={
         .abi_version=IFS_FS_HOST_ABI_V2,.structure_bytes=sizeof(h),
         .capabilities=IFS_FS_HOST_EXCLUSIVE|IFS_FS_HOST_DURABLE|
@@ -81,6 +84,25 @@ int main(int argc,char **argv)
     CHECK(vol->format(&h,3,NULL,0)==IFS_FS_UNSUPPORTED&&!m.writes);
     IfsFsVolumeInfoV2 info={.structure_bytes=sizeof(info)};
     void *mount=NULL,*other=NULL;
+    if(exchange){
+        static uint8_t expected[16515075],actual[16515075];
+        for(unsigned j=0;j<sizeof expected;j++)expected[j]=(uint8_t)((j>>12)^j^0xa5);
+        memcpy(expected+4093,"ABCDEF",6);
+        uint32_t detected=0;
+        CHECK(!core->probe(&ro,&detected)&&detected==variant);
+        int rc=core->mount(&ro,&mount,&info);
+        if(rc)fprintf(stderr,"Linux clean checkpoint mount rc=%d\n",rc);
+        CHECK(!rc&&mount&&info.variant==variant);
+        CHECK(!core->read(mount,"/FROMOS.BIN",0,actual,28651)&&!memcmp(actual,expected,28651));
+        CHECK(!core->read(mount,"/blocker",0,actual,4)&&!memcmp(actual,"KEEP",4));
+        CHECK(!core->read(mount,"/payload.bin",0,actual,sizeof actual)&&!memcmp(actual,expected,sizeof actual));
+        CHECK(core->create(mount,"/denied",IFS_FS_ENTRY_FILE)==IFS_FS_ACCESS);
+        CHECK(!core->unmount(mount)&&!m.writes);
+        mount=NULL;
+        CHECK(core->mount(&h,&mount,&info)!=0&&!mount&&!m.writes);
+        printf("Linux checkpoint on sector %u, original and Linux files, mutation refusal PASS\n",m.sector);
+        result=0;goto done;
+    }
     CHECK(!vol->format(&h,variant,"TEST",0));
     CHECK(!core->mount(&h,&mount,&info));
     CHECK(core->mount(&ro,&other,&info)==IFS_FS_BUSY&&!other);

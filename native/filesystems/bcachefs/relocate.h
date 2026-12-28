@@ -98,6 +98,7 @@ static int space(Volume *v,uint64_t cursor,IfsFsAllocationRangeV2 *out,unsigned 
     *written=0;
     if(!out||!capacity||cursor>v->h->volume_bytes)return IFS_FS_INVALID;
     if(cursor==v->h->volume_bytes)return IFS_FS_END;
+    if(v->native)return IFS_FS_UNSUPPORTED;
     if(!v->state)return IFS_FS_UNSUPPORTED;
     int rc=drain(v);if(rc)return rc;
     const State *s=v->state;

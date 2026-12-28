@@ -156,6 +156,7 @@ static int check_impl(Volume *v,uint32_t flags,uint64_t *errors)
 {
     if(!errors||flags)return IFS_FS_INVALID;
     *errors=0;
+    if(v->native)return IFS_FS_UNSUPPORTED;
     int rc=drain(v);if(rc)return rc;
     State *s=reserve(v,sizeof(*s));if(!s)return IFS_FS_NO_MEMORY;
     unsigned stale=0;

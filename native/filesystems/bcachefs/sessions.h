@@ -23,6 +23,7 @@ static int info_impl(Volume *v,IfsFsVolumeInfoV2 *out)
     const State *s=v->state;
     unsigned free=s->end-FIRST;
     for(unsigned i=0;i<FILES;i++)free-=blocks(s->file[i].size);
+    if(v->native)free=v->native_free;
     out->variant=VERSION_BCH;out->block_bytes=B;out->max_name_bytes=NAME_LIMIT;
     out->total_bytes=v->h->volume_bytes;out->free_bytes=(uint64_t)free*B;
     return 0;
@@ -45,7 +46,13 @@ static int mount_volume(const IfsFsHostRuntimeV2 *h,void **out,IfsFsVolumeInfoV2
             if(!v->state)rc=IFS_FS_NO_MEMORY;
         }
     }
-    if(!rc)rc=decode(v,v->state,&v->stale);
+    if(!rc){
+        rc=decode(v,v->state,&v->stale);
+        if(rc==IFS_FS_UNSUPPORTED&&(h->capabilities&IFS_FS_HOST_READ_ONLY)){
+            rc=native_state(v,v->state);
+            if(!rc){v->native=1;v->stale=0;}
+        }
+    }
     if(!rc){v->dirty=!!v->stale;rc=info_impl(v,info);}
     if(!rc)rc=ifs_fs_session_publish_v2(&sessions,&v->session,v,out);
     if(rc&&v)destroy(v);
