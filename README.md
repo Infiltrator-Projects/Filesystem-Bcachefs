@@ -18,7 +18,7 @@
 The standalone Common V2 provider formats and mounts a bounded offline profile. It uses native inode v3 records, one snapshot and subvolume, 4 KiB blocks, 512 KiB buckets, CRC32C metadata, and uncompressed data with the native data checksum option set to none. All storage callbacks go through the host. The installed driver has no external library imports.
 
 - The writer accepts 128 MiB through 2 GiB in whole buckets, with logical sectors through 4 KiB. It requires exclusive, durable write access.
-- The root holds up to 20 regular files. The limits are 63 printable ASCII bytes per name, 64 MiB per file and 64 physical runs. Directory hash collisions are refused. No subdirectory creation, compression, encryption, replication, erasure coding or snapshot management is exposed.
+- The available space in the native metadata leaves and data buckets constrains file count and size. Printable ASCII names can span 255 bytes. Writes can span multiple free regions, with 64 physical runs per file. Directory hash collisions are refused. No subdirectory creation, compression, encryption, replication, erasure coding or snapshot management is exposed.
 - The module supports create, read, overwrite, truncate, rename, remove, sync, metadata checks, allocation queries, relocation, growth gaps and repair of stale checkpoint copies. Sequential appends can buffer up to 2 MiB until sync, unmount or another operation requires the data.
 - Mount checks the complete single-leaf layout. Recognition of other native single-member media does not authorise writing them. Arbitrary packed multi-set namespaces, multi-level trees, unclean foreign journals and foreign-system writes back to this profile remain unqualified.
 

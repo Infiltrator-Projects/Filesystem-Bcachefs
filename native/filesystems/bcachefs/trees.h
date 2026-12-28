@@ -66,7 +66,7 @@ static int reverse_keys(const State *s,Metadata *m)
 }
 static int build_keys(const State *s,Metadata *m,unsigned id)
 {
-    uint8_t k[80]={0};unsigned nr=member_buckets(s);
+    uint8_t k[9+NAME_LIMIT]={0};unsigned nr=member_buckets(s);
     int rc=0;
     switch(id){
     case 0:return payload_keys(s,m);

@@ -58,7 +58,7 @@ static int file_key(State *s,unsigned tree,const uint8_t *k,unsigned bytes)
     if(target<=ROOT_INO||target>ROOT_INO+FILES)return IFS_FS_UNSUPPORTED;
     File *f=&s->file[target-ROOT_INO-1];
     if(tree==1){
-        if(ino||k[2]!=29||bytes<96||le64(k+72)>MAX_DATA*B||f->generation)return IFS_FS_CORRUPT;
+        if(ino||k[2]!=29||bytes<96||le64(k+72)>(uint64_t)s->end*B||f->generation)return IFS_FS_CORRUPT;
         const uint8_t *p=k+88;uint64_t gen=0;
         for(unsigned i=0;i<12;i++){
             int rc=integer(&p,k+bytes,&gen);if(rc)return rc;

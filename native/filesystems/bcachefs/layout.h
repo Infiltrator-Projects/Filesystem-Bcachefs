@@ -8,13 +8,13 @@
 void *memcpy(void *,const void *,size_t);
 void *memset(void *,int,size_t);
 enum {B=4096, UNIT=128, SECTORS=8*UNIT, NODE=UNIT*B, MAX_BUCKETS=4096,
-      VERSION_BCH=1027, FILES=20, NAME_LIMIT=63, RUNS=64, MAX_DATA=16384,
+      VERSION_BCH=1027, FILES=NODE/96, NAME_LIMIT=255, RUNS=64,
       TREES=10, JOURNAL=16, META=2+2*JOURNAL, FIRST=(META+2*TREES)*UNIT,
-      ROOT_INO=4096, MAX_REFS=MAX_BUCKETS+FILES*RUNS};
+      ROOT_INO=4096, MAX_REFS=NODE/48};
 static const uint8_t ids[TREES]={0,1,2,4,8,9,10,11,13,15};
 typedef struct {unsigned at,n;} Run;
 typedef struct {
-    char name[64];unsigned len,size,count,generation;
+    char name[NAME_LIMIT+1];unsigned len,size,count,generation;
     uint64_t stamp;
     Run run[RUNS];
 } File;
@@ -118,7 +118,7 @@ static int account(const State *s,Metadata *m)
     for(unsigned j=0;j<TREES;j++)m->buckets[root_bucket(s,j)]=(Bucket){SECTORS,3,0};
     for(unsigned i=0;i<FILES;i++){
         const File *f=s->file+i;if(!f->len)continue;
-        if(!legal(f->name,f->len)||f->size>MAX_DATA*B||f->count>RUNS)return IFS_FS_CORRUPT;
+        if(!legal(f->name,f->len)||f->size>(uint64_t)s->end*B||f->count>RUNS)return IFS_FS_CORRUPT;
         unsigned hash=hash_name(s,f),j=m->nfiles;
         for(unsigned t=0;t<j;t++){
             const File *a=s->file+m->dir[t];
