@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Native bounded recognition using the documented on-disk structures and
  * the pinned Linux v6.12 format reference. No kernel, libc or tool backend.
- * Recognition is not evidence of a safe mounted namespace or mutation.
+ * Mount validates the entire supported clean checkpoint before mutation.
  */
 #include <infiltratr/filesystem_module_v2.h>
 static inline uint32_t le16(const uint8_t *p){return p[0]|((uint32_t)p[1]<<8);}
@@ -359,9 +359,7 @@ static int identify(const IfsFsHostRuntimeV2 *h,uint32_t *variant)
         if(!have||now.seq>best.seq){best=now;have=1;}
     }
     if(!have)return fail;
-    /* A coherent checksum-valid member superblock is recognition only.
-     * B-tree roots, snapshots, journal replay and generation validation
-     * are prerequisites to mount; they are not advertised here. */
+    /* Mount, separately, validates clean checkpoints and all ownership. */
     *variant=best.version;return IFS_FS_OK;
 }
 static int probe(const IfsFsHostRuntimeV2 *h,uint32_t *variant){
@@ -373,19 +371,36 @@ static int probe(const IfsFsHostRuntimeV2 *h,uint32_t *variant){
 #include "layout.h"
 #include "trees.h"
 #include "super.h"
-static const IfsFsVolumeOpsV2 volume_ops={
-    .header={2,sizeof(volume_ops),IFS_FS_GROUP_VOLUME,0,IFS_FS_VOLUME_FORMAT},.format=make_volume};
+#include "decode.h"
+#include "sessions.h"
+#include "update.h"
+#include "namespace.h"
+#include "relocate.h"
 static const IfsFsCoreOpsV2 core={
- .header={IFS_FS_GROUP_ABI_V2,sizeof(IfsFsCoreOpsV2),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_PROBE},.probe=probe
-};
-static const IfsFsGroupHeaderV2 *query(uint32_t id,uint32_t min,uint32_t max){
- if(min<=2u&&max>=2u&&id==IFS_FS_GROUP_VOLUME)return &volume_ops.header;
- if(min<=2u&&max>=2u&&id==IFS_FS_GROUP_FORMAT_PROFILE)return &format_ops.header;
- return id==IFS_FS_GROUP_CORE&&min<=2u&&max>=2u?&core.header:NULL;
+    .header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_ALL},
+    .probe=probe,.mount=mount_volume,.unmount=unmount_volume,
+    .stat=mounted_stat,.directory_entry=mounted_directory_entry,.read=mounted_read,
+    .create=create_file,.write=write_file,.truncate=truncate_file,.remove=remove_file,.rename=rename_file};
+static const IfsFsVolumeOpsV2 volume_ops={
+    .header={2,sizeof(volume_ops),IFS_FS_GROUP_VOLUME,0,IFS_FS_VOLUME_QUERY|IFS_FS_VOLUME_FORMAT|
+        IFS_FS_VOLUME_CHECK|IFS_FS_VOLUME_REPAIR|IFS_FS_VOLUME_SYNC|IFS_FS_VOLUME_LABEL_GET},
+    .query=mounted_query,.format=format_volume,.check=check_volume,.repair=recover_volume,
+    .label=mounted_label,.sync=sync_volume};
+static const IfsFsGroupHeaderV2 *query(uint32_t id,uint32_t min,uint32_t max)
+{
+    if(min>2||max<2)return NULL;
+    if(id==IFS_FS_GROUP_ALLOCATION)return &allocation_ops.header;
+    if(id==IFS_FS_GROUP_DEFRAG)return &defrag_ops.header;
+    if(id==IFS_FS_GROUP_CORE)return &core.header;
+    if(id==IFS_FS_GROUP_FORMAT_PROFILE)return &format_ops.header;
+    if(id==IFS_FS_GROUP_VOLUME)return &volume_ops.header;
+    return NULL;
 }
 static const IfsFsModuleApiV2 api={
- .abi_version=2,.structure_bytes=sizeof(IfsFsModuleApiV2),.format_id="bcachefs",
-    .runtime_profiles = IFS_FS_PROFILE_HOSTED | IFS_FS_PROFILE_FREESTANDING | IFS_FS_PROFILE_FIRMWARE,
- .group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),.query_group=query
+    .abi_version=2,.structure_bytes=sizeof(IfsFsModuleApiV2),.format_id="bcachefs",
+    .runtime_profiles=IFS_FS_PROFILE_HOSTED|IFS_FS_PROFILE_FREESTANDING|IFS_FS_PROFILE_FIRMWARE,
+    .group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)|
+        IFS_FS_GROUP_BIT(IFS_FS_GROUP_ALLOCATION)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|
+        IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE),.query_group=query
 };
 __attribute__((visibility("default"))) const IfsFsModuleApiV2 *infiltrator_filesystem_api_v2(void){return &api;}

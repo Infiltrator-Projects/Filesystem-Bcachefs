@@ -46,7 +46,9 @@ jobs:
             build/test_format ./build/BCACHEFS.so build/disk-$sector.img "$sector"
             python3 tests/audit_native.py build/disk-$sector.img
             bcachefs show-super build/disk-$sector.img
-            bcachefs fsck -n build/disk-$sector.img
+            timeout -k 5 45 stdbuf -oL -eL bcachefs fsck -nv build/disk-$sector.img
+            build/test_offline ./build/BCACHEFS.so build/data-$sector.img "$sector"
+            timeout -k 5 45 stdbuf -oL -eL bcachefs fsck -nv build/data-$sector.img
           done
       - name: Sanitizer qualification
         run: |

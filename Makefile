@@ -23,11 +23,16 @@ build/test_bcachefs: tests/test_bcachefs.c
 build/test_format: tests/test_format.c Makefile
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
-check: all build/test_bcachefs build/test_format
+build/test_offline: tests/test_offline.c Makefile
+	mkdir -p build
+	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
+check: all build/test_bcachefs build/test_format build/test_offline
 	test "$$(nm -D --defined-only build/BCACHEFS.so | awk '{print $$3}')" = infiltrator_filesystem_api_v2
 	build/test_bcachefs ./build/BCACHEFS.so
 	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
 	for s in 512 4096; do build/test_format ./build/BCACHEFS.so "$$d/test-$$s.img" $$s; done
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	for s in 512 4096; do build/test_offline ./build/BCACHEFS.so "$$d/offline-$$s.img" $$s; done
 clean:
 	rm -rf build
 
