@@ -203,4 +203,4 @@ jobs:
           test ! -e "$package_root/$pdf"
           test ! -e "$package_root/$so"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          gh release create "v$version" --target "$GITHUB_SHA" --title "Bcachefs v$version" --notes "Common V2 recognition-only provider. Checksummed member and journal decoding qualified on native and independently formatted media. Namespace and mutation are outstanding." "dist/$deb" "$run"
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Bcachefs v$version" --notes "Bcachefs 1.3 single-member offline profile. Native format, namespace, allocation, relocation, integrity checks and checkpoint recovery. Linux 6.8 guest readback and independent fsck on generated media. Arbitrary foreign namespaces and multi-device operation remain unsupported." "dist/$deb" "$run"
