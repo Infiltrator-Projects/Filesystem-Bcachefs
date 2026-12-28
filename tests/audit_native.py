@@ -32,9 +32,8 @@ def audit(image):
             end = at + 8 + 8*words
             assert end <= len(field)
             key = field[at+8:end]
-            if not tag and not words:
-                continue
-            print("Entry",tag,tree,level,field[at:end].hex())
+            if tag or words:
+                print("Entry",tag,tree,level,field[at:end].hex())
             at = end
             if tag != 1 or len(key) != 88 or key[2] != 18:
                 continue
