@@ -47,7 +47,8 @@ static int cancelled(void *ctx){(void)ctx;return 0;}
 int main(int argc,char **argv)
 {
     int exchange=argc==5&&!strcmp(argv[4],"--linux-checkpoint");
-    if(argc!=4&&!exchange)return 2;
+    int prepare=argc==5&&!strcmp(argv[4],"--prepare-linux");
+    if(argc!=4&&!exchange&&!prepare)return 2;
     void *lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if(!lib){fprintf(stderr,"%s\n",dlerror());return 2;}
     IfsFsModuleApiEntryV2 get=NULL;
@@ -60,6 +61,10 @@ int main(int argc,char **argv)
     const IfsFsVolumeOpsV2 *vol=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_VOLUME);
     if(!core || !vol || !vol->format)return 2;
     Media m={.sector=(uint32_t)strtoul(argv[3],NULL,10),.bytes=128ull*1024u*1024u};
+    /* Linux reserves buckets for its journal, garbage collection and
+     * metadata. Use the recommended size for the guest's writable disk.
+     * Keep the original minimum-capacity stress cases unchanged. */
+    if(prepare||exchange)m.bytes=512ull*1024u*1024u;
     uint32_t variant=1027;
     m.fd=exchange?open(argv[2],O_NOFOLLOW|O_RDONLY):
         open(argv[2],O_CREAT|O_EXCL|O_NOFOLLOW|O_RDWR,0600);
@@ -117,6 +122,12 @@ int main(int argc,char **argv)
     CHECK(!core->rename(mount,"/large","/payload.bin"));
     CHECK(!core->write(mount,"/payload.bin",4093,"ABCDEF",6));
     memcpy(src+4093,"ABCDEF",6);
+    if(prepare){
+        uint64_t errors=0;
+        CHECK(!vol->check(mount,0,&errors)&&!errors);
+        CHECK(!core->unmount(mount));
+        result=0;goto done;
+    }
     uint64_t count=0;
     CHECK(!vol->check(mount,0,&count)&&!count);
     CHECK(!core->unmount(mount));

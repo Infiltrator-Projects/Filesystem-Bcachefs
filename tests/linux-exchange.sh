@@ -9,7 +9,7 @@ base=$PWD
 cp build/expected "$work/expected"
 # Keep both original images read-only. The guest receives an independent,
 # disposable third disk for native allocation and checkpoint publication.
-cp --sparse=always build/data-512.img "$work/changed.img"
+build/test_offline ./build/BCACHEFS.so "$work/changed.img" 512 --prepare-linux
 head -c 28651 build/expected > "$work/native.bin"
 sha256sum build/data-{512,4096}.img > "$work/before"
 cd "$work"
