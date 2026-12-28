@@ -24,7 +24,8 @@ static int info_impl(Volume *v,IfsFsVolumeInfoV2 *out)
     unsigned free=s->end-FIRST;
     for(unsigned i=0;i<FILES;i++)free-=blocks(s->file[i].size);
     if(v->native)free=v->native_free;
-    out->variant=VERSION_BCH;out->block_bytes=B;out->max_name_bytes=NAME_LIMIT;
+    out->variant=v->native?v->native_version:VERSION_BCH;
+    out->block_bytes=B;out->max_name_bytes=NAME_LIMIT;
     out->total_bytes=v->h->volume_bytes;out->free_bytes=(uint64_t)free*B;
     return 0;
 }

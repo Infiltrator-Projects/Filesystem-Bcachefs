@@ -156,7 +156,10 @@ static int native_state(Volume *v,State *s)
     Identity identity={0};
     rc=copy(h,layout,sb_at(s,0),&identity,&idx);if(rc)goto done;
     const uint8_t *p=idx.header;
-    if(identity.version!=VERSION_BCH||!identity.seq||identity.first||
+    /* Linux 6.8 performs the compatible 1.3 -> 1.4 member_seq
+     * upgrade on a normal writable mount. Report its actual disk version. */
+    if((identity.version!=VERSION_BCH&&identity.version!=VERSION_BCH+1)||
+       !identity.seq||identity.first||
        identity.bucket_size!=SECTORS||identity.buckets!=member_buckets(s)||
        identity.buckets>MAX_BUCKETS||le16(p+120)!=8||
        ((le64(p+144)>>12)&65535u)!=SECTORS){rc=IFS_FS_UNSUPPORTED;goto done;}
@@ -214,6 +217,7 @@ static int native_state(Volume *v,State *s)
         if(!files->metadata[i]&&!files->kind[i]&&!files->used[i])free_blocks+=UNIT;
     }
     v->native_free=free_blocks;
+    v->native_version=identity.version;
 done:
     release(v,files);release(v,other);
     for(unsigned i=0;i<21;i++)release(v,idx.node[i]);

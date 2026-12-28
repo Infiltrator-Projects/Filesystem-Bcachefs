@@ -24,7 +24,7 @@ The standalone Common V2 provider formats and mounts a bounded offline profile. 
 
 ## Linux-written checkpoints
 
-The read-only path can follow leaf roots from a clean checkpoint on the 4 KiB, single-member profile. It checks the three superblock copies, merges sorted key sets by position and verifies file data against live allocation generations. It accepts flat regular files with direct pointers, complete logical coverage and unambiguous root directory hashes. It refuses ambiguous histories, ranges that require partial overlay, compressed data and multiple replicas. The offline writer and recovery engine retain their original ownership requirements.
+The read-only path follows leaf roots from a clean checkpoint on the 4 KiB, single-member profile for version 1.3 and the Linux 6.8 upgrade to version 1.4. Mounting reports the on-disk version. Only the original 1.3 profile is writable. It checks the three superblock copies, merges sorted key sets by position and verifies file data against live allocation generations. It accepts flat regular files with direct pointers, complete logical coverage and unambiguous root directory hashes. It refuses ambiguous histories, ranges that require partial overlay, compressed data and multiple replicas. The offline writer and recovery engine retain their original ownership requirements.
 
 ## Qualification
 

@@ -94,10 +94,10 @@ int main(int argc,char **argv)
         for(unsigned j=0;j<sizeof expected;j++)expected[j]=(uint8_t)((j>>12)^j^0xa5);
         memcpy(expected+4093,"ABCDEF",6);
         uint32_t detected=0;
-        CHECK(!core->probe(&ro,&detected)&&detected==variant);
+        CHECK(!core->probe(&ro,&detected)&&(detected==variant||detected==variant+1));
         int rc=core->mount(&ro,&mount,&info);
         if(rc)fprintf(stderr,"Linux clean checkpoint mount rc=%d\n",rc);
-        CHECK(!rc&&mount&&info.variant==variant);
+        CHECK(!rc&&mount&&info.variant==detected);
         CHECK(!core->read(mount,"/FROMOS.BIN",0,actual,28651)&&!memcmp(actual,expected,28651));
         CHECK(!core->read(mount,"/blocker",0,actual,4)&&!memcmp(actual,"KEEP",4));
         CHECK(!core->read(mount,"/payload.bin",0,actual,sizeof actual)&&!memcmp(actual,expected,sizeof actual));

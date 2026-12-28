@@ -26,7 +26,7 @@ typedef struct {
 typedef struct {
     IfsFsHostRuntimeV2 runtime;const IfsFsHostRuntimeV2 *h;
     IfsFsSessionLinkV2 session;
-    State *state;void *plan;unsigned dirty,stale,file_id,buffered,native,native_free;
+    State *state;void *plan;unsigned dirty,stale,file_id,buffered,native,native_free,native_version;
     uint8_t *cache;
 } Volume;
 static unsigned blocks(unsigned n){return (n+B-1)/B;}
