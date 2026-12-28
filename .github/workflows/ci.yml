@@ -9,6 +9,7 @@ permissions:
 jobs:
   recognition:
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - name: Prepare hosted build prerequisites
         shell: bash
@@ -34,21 +35,25 @@ jobs:
             status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
             [[ "$status" == 'install ok installed' ]] || { echo "::error::Missing native prerequisite $p"; exit 1; }
           done
+          set -x
           truncate -s 1073741824 build/foreign.img
-          bcachefs format --force build/foreign.img
+          timeout -k 3 25 bcachefs format --force build/foreign.img
           sha256sum build/foreign.img > build/before
           build/test_bcachefs ./build/BCACHEFS.so build/foreign.img
           sha256sum -c build/before
           python3 tests/audit_native.py build/foreign.img
-          bcachefs show-super build/foreign.img
-          bcachefs fsck -n build/foreign.img
+          timeout -k 3 15 bcachefs show-super build/foreign.img
+          timeout -k 3 25 bcachefs fsck -n build/foreign.img
+      - name: Verify empty and populated driver media in bcachefs-tools
+        run: |
+          set -euxo pipefail
           for sector in 512 4096; do
             build/test_format ./build/BCACHEFS.so build/disk-$sector.img "$sector"
             python3 tests/audit_native.py build/disk-$sector.img
-            bcachefs show-super build/disk-$sector.img
-            timeout -k 5 45 stdbuf -oL -eL bcachefs fsck -nv build/disk-$sector.img
+            timeout -k 3 15 bcachefs show-super build/disk-$sector.img
+            timeout -k 3 25 stdbuf -oL -eL bcachefs fsck -nv build/disk-$sector.img
             build/test_offline ./build/BCACHEFS.so build/data-$sector.img "$sector"
-            timeout -k 5 45 stdbuf -oL -eL bcachefs fsck -nv build/data-$sector.img
+            timeout -k 3 25 stdbuf -oL -eL bcachefs fsck -nv build/data-$sector.img
           done
       - name: Sanitizer qualification
         run: |

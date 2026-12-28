@@ -33,6 +33,19 @@ static unsigned clean_field(const State *s,const Metadata *m,uint8_t *base)
     }
     unsigned size=(unsigned)(p-base);p32(base,size/8);return size;
 }
+/* A flush entry with no pending mutations mirrors the same root
+ * records in the active journal. Stage it with the new trees in
+ * disjoint buckets before changing any superblock. */
+static int log_record(Volume *v,const State *s,const Metadata *m,int verify)
+{
+    uint8_t j[B]={0};
+    unsigned n=clean_field(s,m,j+32)-24;
+    p64(j+16,le64(s->uuid)^UINT64_C(0x245235c1a3625032));
+    p64(j+24,s->txg);p32(j+32,VERSION_BCH);p32(j+36,1);
+    p32(j+40,n/8);p32(j+44,0);p64(j+48,s->txg);
+    p64(j,checksum(1,j+16,40+n));
+    return page_io(v,(uint64_t)log_bucket(s)*NODE,j,B,verify);
+}
 static void label_bytes(const State *s,unsigned index,const Metadata *m,uint8_t *p)
 {
     memset(p,0,B);
@@ -57,7 +70,7 @@ static void label_bytes(const State *s,unsigned index,const Metadata *m,uint8_t 
     p64(member+32,s->timebase/1000000000u);p64(member+40,0x600e0000);
     a+=136;
     p32(a,8);p32(a+4,1);memcpy(a+8,member,56);a+=64;
-    p32(a,3);p32(a+4,9);p64(a+8,2);p64(a+16,JOURNAL);a+=24;
+    p32(a,3);p32(a+4,9);p64(a+8,log_bucket(s));p64(a+16,JOURNAL);a+=24;
     p32(a,3);p32(a+4,3);
     for(unsigned i=0;i<3;i++){a[8+3*i]=(uint8_t)(i+2);a[9+3*i]=1;}
     a+=24;
@@ -88,6 +101,7 @@ static int publish(Volume *v,State *s,int initial)
         for(unsigned j=2;!rc&&j<META;j++)rc=page_io(v,(uint64_t)j*NODE,m->node,NODE,0);
     }
     if(!rc)rc=roots(v,s,m,0);
+    if(!rc)rc=log_record(v,s,m,0);
     if(!rc&&initial){
         uint8_t sb[B];label_bytes(s,0,m,sb);
         rc=page_io(v,3584,sb+240,512,0);

@@ -141,6 +141,7 @@ static int decode(Volume *v,State *s,unsigned *stale)
     rc=read_files(v,s,m);
     if(!rc)rc=account(s,m);
     if(!rc)rc=roots(v,s,m,1);
+    if(!rc)rc=log_record(v,s,m,1);
     for(unsigned i=0;!rc&&i<3;i++){
         if(seq[i]!=s->txg){
             if(seq[i]&&seq[i]+1!=s->txg)rc=IFS_FS_CORRUPT;
@@ -178,6 +179,7 @@ static int recover_impl(Volume *v,uint32_t flags,uint64_t *count)
     if(!rc){m=reserve(v,sizeof(*m));if(!m)rc=IFS_FS_NO_MEMORY;}
     if(!rc)rc=account(s,m);
     if(!rc)rc=roots(v,s,m,1);
+    if(!rc)rc=log_record(v,s,m,1);
     if(!rc)rc=write_copies(v,s,m,stale);
     release(v,m);release(v,s);
     if(!rc){v->dirty=v->stale=0;uint64_t errors;rc=check_impl(v,0,&errors);}

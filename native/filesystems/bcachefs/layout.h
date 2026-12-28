@@ -9,7 +9,7 @@ void *memcpy(void *,const void *,size_t);
 void *memset(void *,int,size_t);
 enum {B=4096, UNIT=128, SECTORS=8*UNIT, NODE=UNIT*B, MAX_BUCKETS=4096,
       VERSION_BCH=1027, FILES=20, NAME_LIMIT=63, RUNS=64, MAX_DATA=16384,
-      TREES=10, JOURNAL=16, META=2+JOURNAL, FIRST=(META+2*TREES)*UNIT,
+      TREES=10, JOURNAL=16, META=2+2*JOURNAL, FIRST=(META+2*TREES)*UNIT,
       ROOT_INO=4096, MAX_REFS=MAX_BUCKETS+FILES*RUNS};
 static const uint8_t ids[TREES]={0,1,2,4,8,9,10,11,13,15};
 typedef struct {unsigned at,n;} Run;
@@ -50,6 +50,7 @@ static int page_io(const Volume *v,uint64_t off,const uint8_t *data,unsigned byt
     return rc;
 }
 static unsigned member_buckets(const State *s){return s->end/UNIT+1;}
+static unsigned log_bucket(const State *s){return 2+(unsigned)(s->txg&1)*JOURNAL;}
 static unsigned root_bucket(const State *s,unsigned index)
 {return META+(unsigned)(s->txg&1)*TREES+index;}
 static uint64_t sb_at(const State *s,unsigned i)
@@ -113,7 +114,7 @@ static int account(const State *s,Metadata *m)
     memset(m,0,sizeof(*m));
     m->buckets[0]=(Bucket){520,1,0};
     m->buckets[1]=m->buckets[nr-1]=(Bucket){512,1,0};
-    for(unsigned j=2;j<META;j++)m->buckets[j]=(Bucket){SECTORS,2,0};
+    for(unsigned j=0;j<JOURNAL;j++)m->buckets[log_bucket(s)+j]=(Bucket){SECTORS,2,0};
     for(unsigned j=0;j<TREES;j++)m->buckets[root_bucket(s,j)]=(Bucket){SECTORS,3,0};
     for(unsigned i=0;i<FILES;i++){
         const File *f=s->file+i;if(!f->len)continue;
