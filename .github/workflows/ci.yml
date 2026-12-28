@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          ref: e6af95cbee46f84bbd8a4d84dbc6b1afcf64382c
           path: Libraries
           persist-credentials: false
       - name: Native Common V2 hosted and import-free checks
@@ -42,6 +42,12 @@ jobs:
           python3 tests/audit_native.py build/foreign.img
           bcachefs show-super build/foreign.img
           bcachefs fsck -n build/foreign.img
+          for sector in 512 4096; do
+            build/test_format ./build/BCACHEFS.so build/disk-$sector.img "$sector"
+            python3 tests/audit_native.py build/disk-$sector.img
+            bcachefs show-super build/disk-$sector.img
+            bcachefs fsck -n build/disk-$sector.img
+          done
       - name: Sanitizer qualification
         run: |
           make clean
@@ -58,7 +64,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          ref: e6af95cbee46f84bbd8a4d84dbc6b1afcf64382c
           path: Libraries
           persist-credentials: false
       - name: Build, test and publish the exact native provider

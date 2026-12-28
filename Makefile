@@ -11,7 +11,7 @@ BASE = -std=c11 -Wall -Wextra -Werror -I Libraries/include
 SRC = native/filesystems/bcachefs/bcachefs.c
 .PHONY: all check clean
 all: build/BCACHEFS.so
-build/BCACHEFS.so: $(SRC) Makefile $(BYTE_OBJECT)
+build/BCACHEFS.so: $(SRC) $(wildcard native/filesystems/bcachefs/*.h) Makefile $(BYTE_OBJECT)
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -fPIC -fvisibility=hidden -shared $(MODULE_FLAGS) -o $@ $(SRC) $(BYTE_OBJECT)
 ifeq ($(findstring -fsanitize=,$(CFLAGS)),)
@@ -20,9 +20,14 @@ endif
 build/test_bcachefs: tests/test_bcachefs.c
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
-check: all build/test_bcachefs
+build/test_format: tests/test_format.c Makefile
+	mkdir -p build
+	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
+check: all build/test_bcachefs build/test_format
 	test "$$(nm -D --defined-only build/BCACHEFS.so | awk '{print $$3}')" = infiltrator_filesystem_api_v2
 	build/test_bcachefs ./build/BCACHEFS.so
+	@set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; \
+	for s in 512 4096; do build/test_format ./build/BCACHEFS.so "$d/test-$s.img" $s; done
 clean:
 	rm -rf build
 
