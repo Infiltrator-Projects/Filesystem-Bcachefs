@@ -39,6 +39,9 @@ jobs:
           sha256sum build/foreign.img > build/before
           build/test_bcachefs ./build/BCACHEFS.so build/foreign.img
           sha256sum -c build/before
+          python3 tests/audit_native.py build/foreign.img
+          bcachefs show-super build/foreign.img
+          bcachefs fsck -n build/foreign.img
       - name: Sanitizer qualification
         run: |
           make clean
