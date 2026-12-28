@@ -55,15 +55,10 @@ jobs:
             build/test_offline ./build/BCACHEFS.so build/data-$sector.img "$sector"
             timeout -k 3 25 stdbuf -oL -eL bcachefs fsck -nv build/data-$sector.img
           done
-      - name: Mount both images with the Linux Bcachefs implementation
+      - name: Boot Ubuntu 6.8 and mount each image with the original kernel driver
         run: |
           set -euo pipefail
-          uname -r
-          if ! sudo modprobe bcachefs; then
-            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
-            sudo modprobe bcachefs
-          fi
-          mkdir build/oracle
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 cpio kmod zstd
           python3 - <<'PY'
           with open("build/expected", "wb") as f:
               for b in range(4033):
@@ -75,25 +70,7 @@ jobs:
                   f.write(page[:min(4096,16515075-b*4096)])
           PY
           test "$(stat -c %s build/expected)" = 16515075
-          for sector in 512 4096; do
-            img="build/data-$sector.img"
-            sha256sum "$img" > build/unchanged
-            loop=$(sudo losetup --find --show --read-only --sector-size "$sector" "$img")
-            cleanup() {
-              if mountpoint -q build/oracle; then sudo umount build/oracle; fi
-              sudo losetup -d "$loop"
-            }
-            trap cleanup EXIT
-            if ! sudo timeout 40 mount -i -t bcachefs -o ro,nochanges "$loop" build/oracle; then
-              sudo dmesg | grep -i bcachefs | tail -50
-              exit 1
-            fi
-            sudo cmp build/expected build/oracle/payload.bin
-            printf KEEP | sudo cmp - build/oracle/blocker
-            cleanup
-            trap - EXIT
-            sha256sum -c build/unchanged
-          done
+          bash tests/linux-exchange.sh
       - name: Sanitizer qualification
         run: |
           make clean
