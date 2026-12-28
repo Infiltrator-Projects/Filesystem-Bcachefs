@@ -7,6 +7,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 base=$PWD
 cp build/expected "$work/expected"
+# Keep both original images read-only. The guest receives an independent,
+# disposable third disk for native allocation and checkpoint publication.
+cp --sparse=always build/data-512.img "$work/changed.img"
+head -c 28651 build/expected > "$work/native.bin"
 sha256sum build/data-{512,4096}.img > "$work/before"
 cd "$work"
 image=$(apt-cache depends linux-image-generic | awk '/Depends: linux-image-6[.]8[.]0-[0-9]+-generic$/ {print $2}')
@@ -22,6 +26,7 @@ busybox=$(find packages -name busybox -type f | head -1)
 install -m755 "$busybox" root/bin/busybox
 ln -s busybox root/bin/sh
 mv expected root/expected
+cp native.bin root/native.bin
 printf KEEP >root/keep
 : >root/load
 for driver in virtio_pci virtio_blk crc32c_generic sha256_generic bcachefs; do
@@ -61,6 +66,16 @@ for name in vda vdb; do
     umount /mnt
     echo "KERNEL_READBACK_OK $size"
 done
+mount -t bcachefs -o rw /dev/vdc /mnt
+cp /native.bin /mnt/FROMOS.BIN
+sync
+umount /mnt
+mount -t bcachefs -o ro,nochanges /dev/vdc /mnt
+cmp /native.bin /mnt/FROMOS.BIN
+cmp /expected /mnt/payload.bin
+cmp /keep /mnt/blocker
+umount /mnt
+echo "KERNEL_CHECKPOINT_OK"
 trap - EXIT
 poweroff -f
 INIT
@@ -73,8 +88,14 @@ timeout -k 5 180 qemu-system-x86_64 -machine accel=tcg -cpu max -m 1536 -smp 2 \
     -drive "file=$base/build/data-512.img,if=none,format=raw,readonly=on,id=d1" \
     -device virtio-blk-pci,drive=d1,logical_block_size=512,physical_block_size=512 \
     -drive "file=$base/build/data-4096.img,if=none,format=raw,readonly=on,id=d2" \
-    -device virtio-blk-pci,drive=d2,logical_block_size=4096,physical_block_size=4096 | tee serial.log
+    -device virtio-blk-pci,drive=d2,logical_block_size=4096,physical_block_size=4096 \
+    -drive "file=$work/changed.img,if=none,format=raw,id=d3" \
+    -device virtio-blk-pci,drive=d3,logical_block_size=512,physical_block_size=4096 | tee serial.log
 grep -F 'KERNEL_READBACK_OK 512' serial.log
 grep -F 'KERNEL_READBACK_OK 4096' serial.log
+grep -F 'KERNEL_CHECKPOINT_OK' serial.log
 cd "$base"
 sha256sum -c "$work/before"
+echo "Linux checkpoint layout"
+timeout -k 2 15 python3 tests/audit_native.py "$work/changed.img"
+timeout -k 3 45 bcachefs fsck -n "$work/changed.img"
