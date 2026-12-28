@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: BCACHEFS Common V2 recognition qualification
+name: Bcachefs 1.3 native checkpoint and recovery qualification
 on:
   push:
     branches: [main]
@@ -7,30 +7,6 @@ on:
 permissions:
   contents: read
 jobs:
-  stop-stalled-audits:
-    # One-time cleanup of these superseded test runs, stuck on a zero-word
-    # padding record. Require each exact head, repository and workflow.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      actions: write
-    steps:
-      - name: Stop only the affected test jobs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          stop_audit() {
-            id="$1"
-            path="repos/$GITHUB_REPOSITORY/actions/runs/$id"
-            read -r sha status file < <(gh api "$path" --jq '[.head_sha,.status,.path]|@tsv')
-            test "$sha" = "$2" && test "$file" = .github/workflows/ci.yml || exit 1
-            if [ "$status" = in_progress ]; then gh run cancel "$id" -R "$GITHUB_REPOSITORY"; fi
-          }
-          stop_audit 52218261638 80048aa651bd7d8f829dbc6a680aa04de3bcdb7d
-          stop_audit 52218548503 206fb31154284e8bd90766aebca551544f3ed1bd
-          stop_audit 52218851452 a743bc0f94accd6bcf0b79ab4edc8dcf107a316f
   recognition:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -79,13 +55,112 @@ jobs:
             build/test_offline ./build/BCACHEFS.so build/data-$sector.img "$sector"
             timeout -k 3 25 stdbuf -oL -eL bcachefs fsck -nv build/data-$sector.img
           done
+      - name: Mount both images with the Linux Bcachefs implementation
+        run: |
+          set -euo pipefail
+          uname -r
+          if ! sudo modprobe bcachefs; then
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+            sudo modprobe bcachefs
+          fi
+          mkdir build/oracle
+          python3 - <<'PY'
+          with open("build/expected", "wb") as f:
+              for b in range(4033):
+                  page = bytearray((j ^ b ^ 0xa5) & 255 for j in range(4096))
+                  if b == 0:
+                      page[4093:] = b"ABC"
+                  if b == 1:
+                      page[:3] = b"DEF"
+                  f.write(page[:min(4096,16515075-b*4096)])
+          PY
+          test "$(stat -c %s build/expected)" = 16515075
+          for sector in 512 4096; do
+            img="build/data-$sector.img"
+            sha256sum "$img" > build/unchanged
+            loop=$(sudo losetup --find --show --read-only --sector-size "$sector" "$img")
+            cleanup() {
+              if mountpoint -q build/oracle; then sudo umount build/oracle; fi
+              sudo losetup -d "$loop"
+            }
+            trap cleanup EXIT
+            if ! sudo timeout 40 mount -i -t bcachefs -o ro,nochanges "$loop" build/oracle; then
+              sudo dmesg | grep -i bcachefs | tail -50
+              exit 1
+            fi
+            sudo cmp build/expected build/oracle/payload.bin
+            printf KEEP | sudo cmp - build/oracle/blocker
+            cleanup
+            trap - EXIT
+            sha256sum -c build/unchanged
+          done
       - name: Sanitizer qualification
         run: |
           make clean
           make CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" check
 
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Infiltrator-Projects/Libraries
+          ref: e6af95cbee46f84bbd8a4d84dbc6b1afcf64382c
+          path: Libraries
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Infiltrator-Projects/Defragmenter
+          ref: 8c258ea4aa5eb0961a244509be7c7c6a00f64570
+          submodules: recursive
+          path: consumer
+          persist-credentials: false
+      - name: Exercise the extracted package with the actual Defragmenter media worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bcachefs-tools
+          sh scripts/build-release.sh portable dist
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          dpkg-deb -x "dist/infiltrator-filesystem-bcachefs_$(cat VERSION)_amd64.deb" "$work"
+          export IFS_TEST_MODULE_PARENT="$work/System"
+          module="$IFS_TEST_MODULE_PARENT/Filesystems/BCACHEFS.so"
+          cmp build/BCACHEFS.so "$module"
+          bash tests/check-single-driver.sh "$module"
+          sha256sum "$module"
+          cd consumer/defragger
+          common=$PWD/shared/infiltratr-common
+          sed "s/@DEFRAGMENTER_PACKAGE_VERSION@/$(cat VERSION)/" src/core/version.h.in > "$work/version.h"
+          # The consumer's testing switch selects a private module directory.
+          # All corpus, mutation and interruption code is the upstream worker.
+          cc -O2 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DIFS_MODULE_TESTING \
+            -Itest_media -Inative -Isrc/core -I"$work" -I"$common/include" \
+            -ffunction-sections -fdata-sections -Wl,--gc-sections \
+            tests/test_test_media_raw.c tests/test_media_catalogue_fixture.c \
+            test_media/test_media_{raw,core,common_v2,reserved}.c \
+            native/filesystem_module_host.c src/core/ld_*.c \
+            "$common"/src/{arithmetic,core,token,posix,posix_io,posix_path,filesystem_module_loader,format,escape,posix_numeric}.c \
+            -o "$work/media" -lpthread -lcrypto -ldl -lm
+          for op in preflight preflight-corpus; do "$work/media" "$op" bcachefs; done
+          for op in qualify-create verify verify-corruption qualify-defrag; do
+            "$work/media" "$op" bcachefs "$work/corpus.img"
+          done
+          "$work/media" qualify-create bcachefs "$work/growth.img"
+          "$work/media" qualify-growth bcachefs "$work/growth.img"
+          for disk in "$work/corpus.img" "$work/growth.img"; do
+            timeout -k 5 60 bcachefs fsck -n "$disk"
+          done
+          "$work/media" preflight-mutations bcachefs
+          "$work/media" qualify-recovery bcachefs
+
   publish:
-    needs: recognition
+    needs: [recognition, media]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
