@@ -21,12 +21,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: e6af95cbee46f84bbd8a4d84dbc6b1afcf64382c
+          ref: b30c84e3544629a14b84e9af04d61aa3161ee340
           path: Libraries
           persist-credentials: false
       - name: Native Common V2 hosted and import-free checks
         run: |
-          test "$(git hash-object Libraries/include/infiltratr/filesystem_module_v2.h)" = 90730b68a53ecf6a6e304c789501f29c17c728c7
+          test "$(git hash-object Libraries/include/infiltratr/filesystem_module_v2.h)" = 99227221dcdaedc2ad6fc61fc91945510ff0611b
           make check
       - name: Independent formatter image (test oracle only)
         run: |
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: e6af95cbee46f84bbd8a4d84dbc6b1afcf64382c
+          ref: b30c84e3544629a14b84e9af04d61aa3161ee340
           path: Libraries
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -147,7 +147,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: e6af95cbee46f84bbd8a4d84dbc6b1afcf64382c
+          ref: b30c84e3544629a14b84e9af04d61aa3161ee340
           path: Libraries
           persist-credentials: false
       - name: Build, test and publish the exact native provider
