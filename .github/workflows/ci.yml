@@ -175,8 +175,8 @@ jobs:
           chmod +x "$run"
           "$run" --profile aggressive --system-package-mode --build-only --output "$work/native"
           deb="filesystem-bcachefs_${version}_amd64.deb"
-          pdf="System/Resources/Documentation/Filesystem-Bcachefs.pdf"
-          so="System/Filesystems/BCACHEFS.so"
+          pdf="System/Resources/Manuals/Filesystems/bcachefs.pdf"
+          so="System/Libraries/Filesystems/bcachefs.so"
           for package in "dist/$deb" "$work/native/$deb"; do
             test "$(dpkg-deb -f "$package" Package)" = 'filesystem-bcachefs'
             test "$(dpkg-deb -f "$package" Version)" = "$version"
