@@ -106,8 +106,8 @@ jobs:
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           dpkg-deb -x "dist/filesystem-bcachefs_$(cat VERSION)_amd64.deb" "$work"
-          export IFS_TEST_MODULE_PARENT="$work/System"
-          module="$IFS_TEST_MODULE_PARENT/Filesystems/BCACHEFS.so"
+          export IFS_TEST_MODULE_PARENT="$work/System/Libraries"
+          module="$IFS_TEST_MODULE_PARENT/Filesystems/bcachefs.so"
           cmp build/BCACHEFS.so "$module"
           bash tests/check-single-driver.sh "$module"
           sha256sum "$module"
