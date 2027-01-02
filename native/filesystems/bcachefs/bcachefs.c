@@ -403,11 +403,32 @@ static int probe(const IfsFsHostRuntimeV2 *h,uint32_t *variant){
 #include "update.h"
 #include "namespace.h"
 #include "relocate.h"
-static const IfsFsCoreOpsV2 core={
-    .header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_ALL},
-    .probe=probe,.mount=mount_volume,.unmount=unmount_volume,
-    .stat=mounted_stat,.directory_entry=mounted_directory_entry,.read=mounted_read,
-    .create=create_file,.write=write_file,.truncate=truncate_file,.remove=remove_file,.rename=rename_file};
+#include "filesystem_identity_v2.h"
+
+/* Check the layout sector and the primary superblock independently. */
+static int identify_format_v2(const IfsFsHostRuntimeV2 *h)
+{
+    static const uint64_t offsets[] = { 3584u, 4120u };
+    uint8_t b[16];
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        int rc = ifs_id_read(h, offsets[i], b, sizeof b);
+        if (rc == IFS_FS_NOT_FOUND) continue;
+        if (rc) return rc;
+        if (ifs_id_bytes(b, "\xc6\x85\x73\xf6\x66\xce\x90\xa9\xd9\x6a\x60\xcf\x80\x3d\xf7\xef", 16) ||
+            ifs_id_bytes(b, "\xc6\x85\x73\xf6\x4e\x1a\x45\xca\x82\x65\xf5\x7f\x48\xba\x6d\x81", 16)) return IFS_FS_OK;
+    }
+    return IFS_FS_NOT_FOUND;
+}
+
+static const IfsFsIdentityCoreV2 core={
+    {
+        .header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_ALL},
+        .probe=probe,.mount=mount_volume,.unmount=unmount_volume,
+        .stat=mounted_stat,.directory_entry=mounted_directory_entry,.read=mounted_read,
+        .create=create_file,.write=write_file,.truncate=truncate_file,.remove=remove_file,.rename=rename_file
+    },
+    IFS_FS_IDENTITY_TAG_V2, identify_format_v2
+};
 static const IfsFsVolumeOpsV2 volume_ops={
     .header={2,sizeof(volume_ops),IFS_FS_GROUP_VOLUME,0,IFS_FS_VOLUME_QUERY|IFS_FS_VOLUME_FORMAT|
         IFS_FS_VOLUME_CHECK|IFS_FS_VOLUME_REPAIR|IFS_FS_VOLUME_SYNC|IFS_FS_VOLUME_LABEL_GET},
@@ -418,7 +439,7 @@ static const IfsFsGroupHeaderV2 *query(uint32_t id,uint32_t min,uint32_t max)
     if(min>2||max<2)return NULL;
     if(id==IFS_FS_GROUP_ALLOCATION)return &allocation_ops.header;
     if(id==IFS_FS_GROUP_DEFRAG)return &defrag_ops.header;
-    if(id==IFS_FS_GROUP_CORE)return &core.header;
+    if(id==IFS_FS_GROUP_CORE)return &core.base.header;
     if(id==IFS_FS_GROUP_FORMAT_PROFILE)return &format_ops.header;
     if(id==IFS_FS_GROUP_VOLUME)return &volume_ops.header;
     return NULL;
